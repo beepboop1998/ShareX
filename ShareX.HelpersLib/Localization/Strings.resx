@@ -106,6 +106,12 @@
   <data name="SensitiveDataCensorMethod_Blur" xml:space="preserve">
     <value>Blur</value>
   </data>
+  <data name="SensitiveDataIPMasking_Full" xml:space="preserve">
+    <value>Whole address</value>
+  </data>
+  <data name="SensitiveDataIPMasking_KeepLastNumber" xml:space="preserve">
+    <value>Keep last number</value>
+  </data>
   <data name="AfterCaptureTasks_OpenInPhotoEditor" xml:space="preserve">
     <value>Open in photo editor</value>
   </data>

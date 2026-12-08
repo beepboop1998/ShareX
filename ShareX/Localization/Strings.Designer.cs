@@ -3495,6 +3495,11 @@ namespace ShareX.Localization {
                 return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataCensorMethod", resourceCulture);
             }
         }
+        public static string TaskSettingsWindow_SensitiveDataIPMasking {
+            get {
+                return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataIPMasking", resourceCulture);
+            }
+        }
         public static string TaskSettingsWindow_SensitiveDataHint {
             get {
                 return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataHint", resourceCulture);

@@ -434,6 +434,7 @@ internal sealed class TaskSettingsPageBuilder
                 Check(Strings.TaskSettingsWindow_SensitiveDataPasswords.Replace("_", "__"), () => options.CensorPasswords, value => options.CensorPasswords = value),
                 Check(Strings.TaskSettingsWindow_SensitiveDataAPIKeys, () => options.CensorAPIKeys, value => options.CensorAPIKeys = value),
                 Check(Strings.TaskSettingsWindow_SensitiveDataIPAddresses, () => options.CensorIPAddresses, value => options.CensorIPAddresses = value),
+                Row(Strings.TaskSettingsWindow_SensitiveDataIPMasking, EnumCombo(() => options.IPMasking, value => options.IPMasking = value)),
                 Check(Strings.TaskSettingsWindow_SensitiveDataEmailAddresses, () => options.CensorEmailAddresses, value => options.CensorEmailAddresses = value),
                 Check(Strings.TaskSettingsWindow_SensitiveDataCreditCardNumbers, () => options.CensorCreditCardNumbers, value => options.CensorCreditCardNumbers = value),
                 Check(Strings.TaskSettingsWindow_SensitiveDataCPF, () => options.CensorCPF, value => options.CensorCPF = value),
