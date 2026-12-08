@@ -97,7 +97,9 @@ public static class SensitiveDataCensor
                     {
                         SKPoint[] box = region.GetTextBox(start - regionStart, end - start);
                         float padding = Math.Max(2, textHeight * Padding);
-                        // No padding past the end of a value whose next characters are meant to stay readable.
+                        // No padding past the end of a value whose next characters are meant to stay readable. The box
+                        // already ends halfway into the gap before the next character, and even a tenth of the text
+                        // height more turns a following "4" into what reads as a "1".
                         float endPadding = match.KeepsNext && end == match.End ? 0 : padding;
                         areas.Add(new SensitiveDataArea(match.Type, Grow(box, padding, endPadding), textHeight));
                     }

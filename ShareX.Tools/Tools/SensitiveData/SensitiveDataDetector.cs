@@ -80,12 +80,20 @@ public sealed class SensitiveDataDetector
     // An equals sign is only taken as base64 padding at the end, so "NAME=value" keeps its label.
     private static readonly Regex RandomStringRegex = Create(@"(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_+/-]{24,}={0,2}(?![A-Za-z0-9_+/=-])");
 
-    private static readonly Regex IPv4Regex = Create(
-        @"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)");
+    // Written to miss as little as possible, since a missed address is shared in full: numbers may be zero-padded
+    // ("192.168.001.100"), a digit or a port may be glued to either end ("Cam1192.168.10.42", "10.0.0.5.443") and OCR
+    // may read one dot as a comma or add a space after it. IsMaskableIPv4 then drops what is clearly not an address.
+    private const string IPv4Number = @"(?:25[0-5]|2[0-4]\d|[01]?\d?\d)";
+    private const string IPv4Separator = @"\s?[.,]\s?";
+    // An address starts where a number starts. It may start inside a run of digits only when it takes three of them and
+    // leaves some before, since such a run is too long to be the first number itself: the "192" of "Cam1192.168.10.42"
+    // but not the "27" of "127.0.0.1".
+    private const string IPv4Start = @"(?:(?<!\d)|(?<=\d)(?=\d{3}\s?[.,]))";
+
+    private static readonly Regex IPv4Regex = Create($@"{IPv4Start}(?:{IPv4Number}{IPv4Separator}){{3}}{IPv4Number}(?!\d)");
 
     // The same address, but only the first three numbers and their dots are hidden.
-    private static readonly Regex IPv4KeepLastRegex = Create(
-        @"(?<![\d.])(?<censor>(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3})(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)");
+    private static readonly Regex IPv4KeepLastRegex = Create($@"{IPv4Start}(?<censor>(?:{IPv4Number}{IPv4Separator}){{3}}){IPv4Number}(?!\d)");
 
     // OCR often drops the space before an address ("IPv62001:db8::1"), so a letter or digit may come right before it.
     private static readonly Regex IPv6Regex = Create(@"(?<!:)(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])");
@@ -136,9 +144,9 @@ public sealed class SensitiveDataDetector
 
         if (options.CensorIPAddresses)
         {
-            Regex ipv4Regex = options.IPMasking == SensitiveDataIPMasking.KeepLastNumber ? IPv4KeepLastRegex : IPv4Regex;
-            _rules.Add(new Rule(SensitiveDataType.IPAddress, ipv4Regex, IsPublicOrPrivateIPv4, UseDigitText: true));
-            _rules.Add(new Rule(SensitiveDataType.IPAddress, IPv6Regex, IsIPv6));
+            bool keepLast = options.IPMasking == SensitiveDataIPMasking.KeepLastNumber;
+            _rules.Add(new Rule(SensitiveDataType.IPAddress, keepLast ? IPv4KeepLastRegex : IPv4Regex, IsMaskableIPv4, UseIPText: true, KeepsNext: keepLast));
+            _rules.Add(new Rule(SensitiveDataType.IPAddress, IPv6Regex, IsIPv6, UseIPText: true));
         }
 
         if (options.CensorEmailAddresses)
@@ -201,11 +209,12 @@ public sealed class SensitiveDataDetector
         }
 
         string digitText = ToDigitText(text);
+        string ipText = ToIPText(text);
         List<SensitiveDataMatch> matches = [];
 
         foreach (Rule rule in _rules)
         {
-            string input = rule.UseDigitText ? digitText : text;
+            string input = rule.UseIPText ? ipText : rule.UseDigitText ? digitText : text;
 
             try
             {
@@ -218,7 +227,7 @@ public sealed class SensitiveDataDetector
 
                     if (capture.Length > 0 && (rule.IsValid == null || rule.IsValid(capture.Value)))
                     {
-                        bool keepsNext = censor.Success && capture.Index + capture.Length < match.Index + match.Length;
+                        bool keepsNext = rule.KeepsNext && censor.Success && capture.Index + capture.Length < match.Index + match.Length;
                         matches.Add(new SensitiveDataMatch(rule.Type, capture.Index, capture.Length, keepsNext));
                         match = rule.Regex.Match(input, match.Index + Math.Max(match.Length, 1));
                     }
@@ -329,6 +338,41 @@ public sealed class SensitiveDataDetector
         });
     }
 
+    // The text as an address would be read: letters that OCR mixes up with digits are read as digits when they touch a
+    // digit, a dot or a colon, so "192.168.l.1" and "2OO1:db8::l" are found. Reading too much as digits only matters
+    // when the result looks like an address, and then hiding it is the safe mistake. Same length as the text.
+    private static string ToIPText(string text)
+    {
+        return string.Create(text.Length, text, (span, source) =>
+        {
+            static bool IsAddressCharacter(char c) => char.IsAsciiDigit(c) || c == '.' || c == ':';
+
+            for (int i = 0; i < source.Length; i++)
+            {
+                char digit = source[i] switch
+                {
+                    'O' or 'o' => '0',
+                    'I' or 'l' or '|' => '1',
+                    'S' or 's' => '5',
+                    'Z' or 'z' => '2',
+                    'B' => '8',
+                    char c => c
+                };
+
+                bool touches = (i > 0 && IsAddressCharacter(span[i - 1])) || (i + 1 < source.Length && IsAddressCharacter(source[i + 1]));
+                span[i] = touches ? digit : source[i];
+            }
+        });
+    }
+
+    // Four numbers that are not an address: thousands ("1,024,000,000") and numbered lists ("1. 2. 3. 4"). At most one
+    // of the three separators may be something else than a plain dot.
+    internal static bool IsMaskableIPv4(string value)
+    {
+        string compact = string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace(',', '.');
+        return IsPublicOrPrivateIPv4(compact) && value.Count(c => c == '.') >= 2 && value.Count(c => c == ',' || char.IsWhiteSpace(c)) <= 1;
+    }
+
     // Loopback, unspecified and mask addresses say nothing about anyone, so they are left alone.
     internal static bool IsPublicOrPrivateIPv4(string value)
     {
@@ -336,10 +380,14 @@ public sealed class SensitiveDataDetector
             !value.StartsWith("255.", StringComparison.Ordinal);
     }
 
-    // Needs three groups at least, so "std::" or "a::b" in code is not taken for an address.
+    // Needs three groups, or two around "::" with a digit in them ("fe80::1"), so "std::" or "a::b" in code is not
+    // taken for an address.
     internal static bool IsIPv6(string value)
     {
-        return value.Split(':').Count(group => group.Length > 0) >= 3 && IPAddress.TryParse(value, out IPAddress? address) &&
+        int groups = value.Split(':').Count(group => group.Length > 0);
+        bool looksLikeAddress = groups >= 3 || (groups == 2 && value.Contains("::", StringComparison.Ordinal) && value.Any(char.IsAsciiDigit));
+
+        return looksLikeAddress && IPAddress.TryParse(value, out IPAddress? address) &&
             address.AddressFamily == AddressFamily.InterNetworkV6 && !address.Equals(IPAddress.IPv6Loopback) && !address.Equals(IPAddress.IPv6Any);
     }
 
@@ -457,5 +505,7 @@ public sealed class SensitiveDataDetector
         return digits >= 10 && digits <= 13;
     }
 
-    private sealed record Rule(SensitiveDataType Type, Regex Regex, Func<string, bool>? IsValid = null, bool UseDigitText = false);
+    // KeepsNext: the pattern hides only the start of a value and what follows it has to stay readable.
+    private sealed record Rule(SensitiveDataType Type, Regex Regex, Func<string, bool>? IsValid = null, bool UseDigitText = false,
+        bool UseIPText = false, bool KeepsNext = false);
 }
