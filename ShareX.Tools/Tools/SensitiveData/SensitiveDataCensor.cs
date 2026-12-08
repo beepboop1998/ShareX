@@ -96,7 +96,10 @@ public static class SensitiveDataCensor
                     if (end > start)
                     {
                         SKPoint[] box = region.GetTextBox(start - regionStart, end - start);
-                        areas.Add(new SensitiveDataArea(match.Type, Grow(box, Math.Max(2, textHeight * Padding)), textHeight));
+                        float padding = Math.Max(2, textHeight * Padding);
+                        // No padding past the end of a value whose next characters are meant to stay readable.
+                        float endPadding = match.KeepsNext && end == match.End ? 0 : padding;
+                        areas.Add(new SensitiveDataArea(match.Type, Grow(box, padding, endPadding), textHeight));
                     }
                 }
 
@@ -232,18 +235,19 @@ public static class SensitiveDataCensor
     }
 
     // Moves every side of a box outwards by the given distance.
-    private static SKPoint[] Grow(SKPoint[] box, float distance)
+    private static SKPoint[] Grow(SKPoint[] box, float distance, float endDistance)
     {
         SKPoint across = Normalize(box[1] - box[0], new SKPoint(1, 0));
         SKPoint down = Normalize(box[3] - box[0], new SKPoint(0, 1));
         SKPoint a = new(across.X * distance, across.Y * distance);
         SKPoint d = new(down.X * distance, down.Y * distance);
+        SKPoint e = new(across.X * endDistance, across.Y * endDistance);
 
         return
         [
             box[0] - a - d,
-            box[1] + a - d,
-            box[2] + a + d,
+            box[1] + e - d,
+            box[2] + e + d,
             box[3] - a + d
         ];
     }

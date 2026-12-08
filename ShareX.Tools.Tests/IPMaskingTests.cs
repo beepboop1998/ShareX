@@ -62,4 +62,18 @@ public class IPMaskingTests
     {
         Assert.Equal(SensitiveDataIPMasking.KeepLastNumber, new SensitiveDataOptions().IPMasking);
     }
+
+    [Fact]
+    public void KeepLastNumber_MatchSaysNextTextIsKept()
+    {
+        SensitiveDataOptions options = new() { IPMasking = SensitiveDataIPMasking.KeepLastNumber };
+        Assert.All(new SensitiveDataDetector(options).Find("a 10.0.0.5 b 192.168.1.20"), match => Assert.True(match.KeepsNext));
+    }
+
+    [Fact]
+    public void Full_MatchDoesNotKeepNextText()
+    {
+        SensitiveDataOptions options = new() { IPMasking = SensitiveDataIPMasking.Full };
+        Assert.All(new SensitiveDataDetector(options).Find("a 10.0.0.5 b"), match => Assert.False(match.KeepsNext));
+    }
 }

@@ -30,7 +30,9 @@ using System.Text.RegularExpressions;
 namespace ShareX.Tools;
 
 // A piece of a text that holds sensitive data.
-public readonly record struct SensitiveDataMatch(SensitiveDataType Type, int Index, int Length)
+// KeepsNext: the text right after the match is part of the same value and has to stay readable, such as the last
+// number of an IP address, so the cover must not spill over it.
+public readonly record struct SensitiveDataMatch(SensitiveDataType Type, int Index, int Length, bool KeepsNext = false)
 {
     public int End => Index + Length;
 }
@@ -216,7 +218,8 @@ public sealed class SensitiveDataDetector
 
                     if (capture.Length > 0 && (rule.IsValid == null || rule.IsValid(capture.Value)))
                     {
-                        matches.Add(new SensitiveDataMatch(rule.Type, capture.Index, capture.Length));
+                        bool keepsNext = censor.Success && capture.Index + capture.Length < match.Index + match.Length;
+                        matches.Add(new SensitiveDataMatch(rule.Type, capture.Index, capture.Length, keepsNext));
                         match = rule.Regex.Match(input, match.Index + Math.Max(match.Length, 1));
                     }
                     else
@@ -243,7 +246,9 @@ public sealed class SensitiveDataDetector
             if (merged.Count > 0 && match.Index <= merged[^1].End)
             {
                 SensitiveDataMatch last = merged[^1];
-                merged[^1] = last with { Length = Math.Max(last.End, match.End) - last.Index };
+                // Whichever match reaches furthest decides whether the text after it is kept. On a tie nothing is kept.
+                bool keepsNext = match.End > last.End ? match.KeepsNext : last.End > match.End ? last.KeepsNext : last.KeepsNext && match.KeepsNext;
+                merged[^1] = last with { Length = Math.Max(last.End, match.End) - last.Index, KeepsNext = keepsNext };
             }
             else
             {
