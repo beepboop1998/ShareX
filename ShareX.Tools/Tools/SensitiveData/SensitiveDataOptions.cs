@@ -38,6 +38,18 @@ public enum SensitiveDataCensorMethod // Localized
     Blur
 }
 
+// How much of an IPv4 address is hidden. IPv6 addresses are always hidden whole.
+public enum SensitiveDataIPMasking // Localized
+{
+    [Description("Whole address")]
+    Full,
+    // Hides the first three numbers and leaves the last one, so devices on a network can still be told apart.
+    [Description("Keep last number")]
+    KeepLastNumber
+    // NumberedLabels (the same address always gets the same label, such as IP-1) is planned. Add it here and in
+    // SensitiveDataCensor; detection does not need to change.
+}
+
 public enum SensitiveDataType
 {
     Password,
@@ -59,6 +71,7 @@ public sealed class SensitiveDataOptions
     // Keys and tokens in well-known formats (AWS, GitHub, Slack, Google, Stripe, OpenAI, JWT...) and long random strings.
     public bool CensorAPIKeys { get; set; } = true;
     public bool CensorIPAddresses { get; set; } = true;
+    public SensitiveDataIPMasking IPMasking { get; set; } = SensitiveDataIPMasking.KeepLastNumber;
     public bool CensorEmailAddresses { get; set; } = true;
     public bool CensorCreditCardNumbers { get; set; } = true;
     // Brazilian individual taxpayer number, checked with its check digits.

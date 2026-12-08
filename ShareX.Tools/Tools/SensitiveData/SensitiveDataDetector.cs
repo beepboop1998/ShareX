@@ -81,6 +81,10 @@ public sealed class SensitiveDataDetector
     private static readonly Regex IPv4Regex = Create(
         @"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)");
 
+    // The same address, but only the first three numbers and their dots are hidden.
+    private static readonly Regex IPv4KeepLastRegex = Create(
+        @"(?<![\d.])(?<censor>(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3})(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)");
+
     // OCR often drops the space before an address ("IPv62001:db8::1"), so a letter or digit may come right before it.
     private static readonly Regex IPv6Regex = Create(@"(?<!:)(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])");
 
@@ -130,7 +134,8 @@ public sealed class SensitiveDataDetector
 
         if (options.CensorIPAddresses)
         {
-            _rules.Add(new Rule(SensitiveDataType.IPAddress, IPv4Regex, IsPublicOrPrivateIPv4, UseDigitText: true));
+            Regex ipv4Regex = options.IPMasking == SensitiveDataIPMasking.KeepLastNumber ? IPv4KeepLastRegex : IPv4Regex;
+            _rules.Add(new Rule(SensitiveDataType.IPAddress, ipv4Regex, IsPublicOrPrivateIPv4, UseDigitText: true));
             _rules.Add(new Rule(SensitiveDataType.IPAddress, IPv6Regex, IsIPv6));
         }
 
