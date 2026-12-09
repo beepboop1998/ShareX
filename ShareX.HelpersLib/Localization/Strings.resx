@@ -106,6 +106,12 @@
   <data name="SensitiveDataCensorMethod_Blur" xml:space="preserve">
     <value>Blur</value>
   </data>
+  <data name="SensitiveDataMACMasking_Full" xml:space="preserve">
+    <value>Whole address</value>
+  </data>
+  <data name="SensitiveDataMACMasking_KeepLast4" xml:space="preserve">
+    <value>Keep last 4</value>
+  </data>
   <data name="SensitiveDataIPMasking_Full" xml:space="preserve">
     <value>Whole address</value>
   </data>

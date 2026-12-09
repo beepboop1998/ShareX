@@ -35,6 +35,11 @@ public class MACMaskingTests
     [InlineData("MAC=AC:CC:8E:12:34:56,", "AC:CC:8E:12:")]
     [InlineData("AC:CC:8E:l2:34:S6", "AC:CC:8E:l2:")]
     [InlineData("ACCC8EI23456", "ACCC8EI2")]
+    // OCR often drops the space between a label and the value.
+    [InlineData("MACAC:CC:8E:12:34:56", "AC:CC:8E:12:")]
+    [InlineData("MAC:AC:CC:8E:12:34:56", "AC:CC:8E:12:")]
+    [InlineData("SerialACCC8E123456", "ACCC8E12")]
+    [InlineData("MACaccc.8e12.3456", "accc.8e12.")]
     public void KeepLast4_CoversAllButLastFour(string text, string covered)
     {
         Assert.Equal([covered], Covered(text, Options(SensitiveDataMACMasking.KeepLast4)));

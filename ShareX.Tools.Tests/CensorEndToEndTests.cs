@@ -16,7 +16,9 @@ public class CensorEndToEndTests
         "Gateway    172.16.4.1/24",
         "IPv6       2001:db8:85a3::8a2e:370:7334",
         "Contact    user@example.com",
-        "Localhost  127.0.0.1"
+        "Localhost  127.0.0.1",
+        "MAC        AC:CC:8E:12:34:56",
+        "Serial     ACCC8E123456"
     ];
 
     [Theory]
@@ -27,7 +29,7 @@ public class CensorEndToEndTests
         string? models = Environment.GetEnvironmentVariable("SHAREX_MODELS");
         if (string.IsNullOrEmpty(models)) return;
 
-        using SKBitmap bitmap = new(900, 420);
+        using SKBitmap bitmap = new(900, 540);
         using (SKCanvas canvas = new(bitmap))
         {
             canvas.Clear(dark ? new SKColor(30, 30, 30) : SKColors.White);
@@ -39,7 +41,8 @@ public class CensorEndToEndTests
         using PaddleOCREngine engine = new(models);
         SensitiveDataOptions options = new();
         SensitiveDataDetector detector = new(options);
-        IReadOnlyList<SensitiveDataArea> areas = SensitiveDataCensor.FindAreas(engine.Recognize(bitmap, SensitiveDataCensor.MinScore), detector);
+        OCRResult before = engine.Recognize(bitmap, SensitiveDataCensor.MinScore);
+        IReadOnlyList<SensitiveDataArea> areas = SensitiveDataCensor.FindAreas(before, detector);
         SensitiveDataCensor.Apply(bitmap, areas, options.CensorMethod);
 
         string? output = Environment.GetEnvironmentVariable("SHAREX_TEST_OUT");
@@ -61,5 +64,12 @@ public class CensorEndToEndTests
         Assert.Contains("42", after);
         Assert.Contains("8080", after);
         Assert.Contains("127.0.0.1", after);
+        Assert.True(areas.Count(area => area.Type == SensitiveDataType.MACAddress) >= 2, "Read before censoring:\n" + before.GetText() + "\nRead after:\n" + after);
+        Assert.DoesNotContain("AC:CC", after);
+        Assert.DoesNotContain("ACCC8E", after);
+        Assert.DoesNotContain("8E:12", after);
+        Assert.DoesNotContain("8E12", after);
+        Assert.Contains("34:56", after);
+        Assert.Contains("3456", after);
     }
 }

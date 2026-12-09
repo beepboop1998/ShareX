@@ -99,20 +99,24 @@ public sealed class SensitiveDataDetector
     private const string MACHex = @"[0-9A-Fa-fOoIl|SsZz]";
 
     // Six pairs with the same separator throughout: "AC:CC:8E:12:34:56", "AC-CC-8E-12-34-56".
+    // Nothing is asked of what comes before an address, since OCR often drops the space after a label ("MACAC:CC:...").
+    // What comes after it decides where it starts: six pairs back from its end.
     private static readonly Regex MACPairsRegex = Create(
-        $@"(?<![0-9A-Za-z:-]){MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{4}}{MACHex}{{2}}(?![0-9A-Za-z:-])");
+        $@"{MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{4}}{MACHex}{{2}}(?![0-9A-Za-z:-])");
     private static readonly Regex MACPairsKeepLastRegex = Create(
-        $@"(?<![0-9A-Za-z:-])(?<censor>{MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{3}}){MACHex}{{2}}\k<sep>{MACHex}{{2}}(?![0-9A-Za-z:-])");
+        $@"(?<censor>{MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{3}}){MACHex}{{2}}\k<sep>{MACHex}{{2}}(?![0-9A-Za-z:-])");
 
     // Three groups of four: "ACCC.8E12.3456". Needs a digit, so three short words with dots between are left alone.
     private static readonly Regex MACDottedRegex = Create(
-        $@"(?<![0-9A-Za-z.])(?=[^\s]{{0,13}}\d){MACHex}{{4}}\.{MACHex}{{4}}\.{MACHex}{{4}}(?![0-9A-Za-z.])");
+        $@"(?=[^\s]{{0,13}}\d){MACHex}{{4}}\.{MACHex}{{4}}\.{MACHex}{{4}}(?![0-9A-Za-z.])");
     private static readonly Regex MACDottedKeepLastRegex = Create(
-        $@"(?<![0-9A-Za-z.])(?=[^\s]{{0,13}}\d)(?<censor>{MACHex}{{4}}\.{MACHex}{{4}}\.){MACHex}{{4}}(?![0-9A-Za-z.])");
+        $@"(?=[^\s]{{0,13}}\d)(?<censor>{MACHex}{{4}}\.{MACHex}{{4}}\.){MACHex}{{4}}(?![0-9A-Za-z.])");
 
     // Twelve characters in a row, as in the serial number of a camera: "ACCC8E123456". Needs a digit and a letter, so
     // words and plain numbers such as timestamps are left alone.
-    private const string MACPlainStart = @"(?<![0-9A-Za-z])(?=[^\s]{0,11}\d)(?=[^\s]{0,11}[A-Za-z|])";
+    // May follow a label without a space ("SerialACCC8E123456") but not a digit or a longer run of such characters, so
+    // the end of a hash is not taken for an address.
+    private const string MACPlainStart = @"(?<![0-9])(?<!" + MACHex + @"{4})(?=[^\s]{0,11}\d)(?=[^\s]{0,11}[A-Za-z|])";
     private static readonly Regex MACPlainRegex = Create($@"{MACPlainStart}{MACHex}{{12}}(?![0-9A-Za-z])");
     private static readonly Regex MACPlainKeepLastRegex = Create($@"{MACPlainStart}(?<censor>{MACHex}{{8}}){MACHex}{{4}}(?![0-9A-Za-z])");
 

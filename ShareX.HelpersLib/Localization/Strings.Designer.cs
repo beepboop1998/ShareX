@@ -454,6 +454,12 @@ namespace ShareX.HelpersLib.Localization {
         public static string AfterCaptureTasks_CensorSensitiveData {
             get { return ResourceManager.GetString("AfterCaptureTasks_CensorSensitiveData", resourceCulture); }
         }
+        public static string SensitiveDataMACMasking_Full {
+            get { return ResourceManager.GetString("SensitiveDataMACMasking_Full", resourceCulture); }
+        }
+        public static string SensitiveDataMACMasking_KeepLast4 {
+            get { return ResourceManager.GetString("SensitiveDataMACMasking_KeepLast4", resourceCulture); }
+        }
         public static string SensitiveDataIPMasking_Full {
             get { return ResourceManager.GetString("SensitiveDataIPMasking_Full", resourceCulture); }
         }

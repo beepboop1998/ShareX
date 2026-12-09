@@ -3500,6 +3500,16 @@ namespace ShareX.Localization {
                 return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataIPMasking", resourceCulture);
             }
         }
+        public static string TaskSettingsWindow_SensitiveDataMACAddresses {
+            get {
+                return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataMACAddresses", resourceCulture);
+            }
+        }
+        public static string TaskSettingsWindow_SensitiveDataMACMasking {
+            get {
+                return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataMACMasking", resourceCulture);
+            }
+        }
         public static string TaskSettingsWindow_SensitiveDataHint {
             get {
                 return ResourceManager.GetString("TaskSettingsWindow_SensitiveDataHint", resourceCulture);
