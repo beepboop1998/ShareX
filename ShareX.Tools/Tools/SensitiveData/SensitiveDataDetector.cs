@@ -95,31 +95,6 @@ public sealed class SensitiveDataDetector
     // The same address, but only the first three numbers and their dots are hidden.
     private static readonly Regex IPv4KeepLastRegex = Create($@"{IPv4Start}(?<censor>(?:{IPv4Number}{IPv4Separator}){{3}}){IPv4Number}(?!\d)");
 
-    // A hex character, or one of the letters OCR mixes up with a digit.
-    private const string MACHex = @"[0-9A-Fa-fOoIl|SsZz]";
-
-    // Six pairs with the same separator throughout: "AC:CC:8E:12:34:56", "AC-CC-8E-12-34-56".
-    // Nothing is asked of what comes before an address, since OCR often drops the space after a label ("MACAC:CC:...").
-    // What comes after it decides where it starts: six pairs back from its end.
-    private static readonly Regex MACPairsRegex = Create(
-        $@"{MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{4}}{MACHex}{{2}}(?![0-9A-Za-z:-])");
-    private static readonly Regex MACPairsKeepLastRegex = Create(
-        $@"(?<censor>{MACHex}{{2}}(?<sep>[:-])(?:{MACHex}{{2}}\k<sep>){{3}}){MACHex}{{2}}\k<sep>{MACHex}{{2}}(?![0-9A-Za-z:-])");
-
-    // Three groups of four: "ACCC.8E12.3456". Needs a digit, so three short words with dots between are left alone.
-    private static readonly Regex MACDottedRegex = Create(
-        $@"(?=[^\s]{{0,13}}\d){MACHex}{{4}}\.{MACHex}{{4}}\.{MACHex}{{4}}(?![0-9A-Za-z.])");
-    private static readonly Regex MACDottedKeepLastRegex = Create(
-        $@"(?=[^\s]{{0,13}}\d)(?<censor>{MACHex}{{4}}\.{MACHex}{{4}}\.){MACHex}{{4}}(?![0-9A-Za-z.])");
-
-    // Twelve characters in a row, as in the serial number of a camera: "ACCC8E123456". Needs a digit and a letter, so
-    // words and plain numbers such as timestamps are left alone.
-    // May follow a label without a space ("SerialACCC8E123456") but not a digit or a longer run of such characters, so
-    // the end of a hash is not taken for an address.
-    private const string MACPlainStart = @"(?<![0-9])(?<!" + MACHex + @"{4})(?=[^\s]{0,11}\d)(?=[^\s]{0,11}[A-Za-z|])";
-    private static readonly Regex MACPlainRegex = Create($@"{MACPlainStart}{MACHex}{{12}}(?![0-9A-Za-z])");
-    private static readonly Regex MACPlainKeepLastRegex = Create($@"{MACPlainStart}(?<censor>{MACHex}{{8}}){MACHex}{{4}}(?![0-9A-Za-z])");
-
     // OCR often drops the space before an address ("IPv62001:db8::1"), so a letter or digit may come right before it.
     private static readonly Regex IPv6Regex = Create(@"(?<!:)(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])");
 
@@ -146,6 +121,8 @@ public sealed class SensitiveDataDetector
         @"(?<![\w+])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,3}\)|\d{2,3})[ .-]?\d{4,5}[ .-]?\d{4}(?!\d)");
 
     private readonly List<Rule> _rules = [];
+    // MAC addresses are found by MACAddressFinder rather than by a pattern. Null when they are not censored.
+    private readonly SensitiveDataMACMasking? _macMasking;
 
     // Custom patterns that are not valid regular expressions, with the reason, so they can be reported.
     public IReadOnlyList<(string Pattern, string Error)> InvalidPatterns { get; }
@@ -198,10 +175,7 @@ public sealed class SensitiveDataDetector
 
         if (options.CensorMACAddresses)
         {
-            bool keepLast = options.MACMasking == SensitiveDataMACMasking.KeepLast4;
-            _rules.Add(new Rule(SensitiveDataType.MACAddress, keepLast ? MACPairsKeepLastRegex : MACPairsRegex, IsMACAddress, KeepsNext: keepLast));
-            _rules.Add(new Rule(SensitiveDataType.MACAddress, keepLast ? MACDottedKeepLastRegex : MACDottedRegex, IsMACAddress, KeepsNext: keepLast));
-            _rules.Add(new Rule(SensitiveDataType.MACAddress, keepLast ? MACPlainKeepLastRegex : MACPlainRegex, IsMACAddress, KeepsNext: keepLast));
+            _macMasking = options.MACMasking;
         }
 
         if (options.CensorPhoneNumbers)
@@ -231,12 +205,12 @@ public sealed class SensitiveDataDetector
         InvalidPatterns = invalidPatterns;
     }
 
-    public bool HasRules => _rules.Count > 0;
+    public bool HasRules => _rules.Count > 0 || _macMasking != null;
 
     // The sensitive parts of the text, in order and without overlaps.
     public IReadOnlyList<SensitiveDataMatch> Find(string text)
     {
-        if (string.IsNullOrEmpty(text) || _rules.Count == 0)
+        if (string.IsNullOrEmpty(text) || !HasRules)
         {
             return [];
         }
@@ -274,6 +248,11 @@ public sealed class SensitiveDataDetector
             {
                 // A custom pattern that takes too long on this line is skipped rather than holding up the capture.
             }
+        }
+
+        if (_macMasking != null)
+        {
+            matches.AddRange(MACAddressFinder.Find(text, _macMasking == SensitiveDataMACMasking.KeepLast4));
         }
 
         return Merge(matches);
@@ -404,21 +383,6 @@ public sealed class SensitiveDataDetector
     {
         string compact = string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace(',', '.');
         return IsPublicOrPrivateIPv4(compact) && value.Count(c => c == '.') >= 2 && value.Count(c => c == ',' || char.IsWhiteSpace(c)) <= 1;
-    }
-
-    // The unset (all zeros) and broadcast (all F) addresses say nothing about a device, so they are left alone.
-    internal static bool IsMACAddress(string value)
-    {
-        char[] characters = [.. value.Where(c => char.IsAsciiLetterOrDigit(c) || c == '|').Select(c => c switch
-        {
-            'O' or 'o' => '0',
-            'I' or 'l' or '|' => '1',
-            'S' or 's' => '5',
-            'Z' or 'z' => '2',
-            _ => char.ToUpperInvariant(c)
-        })];
-
-        return characters.Length > 0 && !characters.All(c => c == '0') && !characters.All(c => c == 'F');
     }
 
     // Loopback, unspecified and mask addresses say nothing about anyone, so they are left alone.
