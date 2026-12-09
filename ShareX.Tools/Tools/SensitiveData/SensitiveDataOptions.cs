@@ -50,6 +50,16 @@ public enum SensitiveDataIPMasking // Localized
     // SensitiveDataCensor; detection does not need to change.
 }
 
+// How much of a MAC address is hidden.
+public enum SensitiveDataMACMasking // Localized
+{
+    [Description("Whole address")]
+    Full,
+    // Hides everything but the last four characters, so devices can still be told apart.
+    [Description("Keep last 4")]
+    KeepLast4
+}
+
 public enum SensitiveDataType
 {
     Password,
@@ -60,7 +70,8 @@ public enum SensitiveDataType
     CPF,
     CNPJ,
     PhoneNumber,
-    Custom
+    Custom,
+    MACAddress
 }
 
 // What the "Censor sensitive data" after capture task looks for in the text of a screenshot, and how it hides it.
@@ -72,6 +83,9 @@ public sealed class SensitiveDataOptions
     public bool CensorAPIKeys { get; set; } = true;
     public bool CensorIPAddresses { get; set; } = true;
     public SensitiveDataIPMasking IPMasking { get; set; } = SensitiveDataIPMasking.KeepLastNumber;
+    // Also the serial numbers that are a MAC address written without separators.
+    public bool CensorMACAddresses { get; set; } = true;
+    public SensitiveDataMACMasking MACMasking { get; set; } = SensitiveDataMACMasking.KeepLast4;
     public bool CensorEmailAddresses { get; set; } = true;
     public bool CensorCreditCardNumbers { get; set; } = true;
     // Brazilian individual taxpayer number, checked with its check digits.
@@ -85,6 +99,6 @@ public sealed class SensitiveDataOptions
     public SensitiveDataCensorMethod CensorMethod { get; set; } = SensitiveDataCensorMethod.Fill;
 
     // A method rather than a property, so it is not written to the settings file.
-    public bool IsAnyEnabled() => CensorPasswords || CensorAPIKeys || CensorIPAddresses || CensorEmailAddresses || CensorCreditCardNumbers ||
+    public bool IsAnyEnabled() => CensorPasswords || CensorAPIKeys || CensorIPAddresses || CensorMACAddresses || CensorEmailAddresses || CensorCreditCardNumbers ||
         CensorCPF || CensorCNPJ || CensorPhoneNumbers || CustomPatterns.Any(pattern => !string.IsNullOrWhiteSpace(pattern));
 }
